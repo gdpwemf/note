@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Note Board</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Note Board</div>
+
+    <div class="status">
+      <span id="syncState">sync: idle</span>
+
+      <div class="board-box">
+        <input id="boardNameInput" type="text" placeholder="보드 닉네임 (예: my_board)" autocomplete="off" />
+        <button id="loadBoardBtn" class="btn" type="button">Load</button>
+        <button id="newBoardBtn" class="btn" type="button">New</button>
+      </div>
+
+      <div class="board-box">
+        <button id="searchBtn" class="btn btn-ghost" type="button">Search</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <section class="panel">
+        <h3>Tools</h3>
+        <div class="tool-list">
+          <div class="tool" draggable="true" data-tool="note">📝 Note</div>
+          <div class="tool" draggable="true" data-tool="link">🔗 Link</div>
+          <div class="tool" draggable="true" data-tool="image">🖼️ Image</div>
+          <div class="tool" draggable="true" data-tool="youtube">▶️ YouTube</div>
+          <div class="tool" draggable="true" data-tool="file">📎 File</div>
+          <div class="tool" draggable="true" data-tool="ink">✍️ Ink</div>
+          <div class="tool" draggable="true" data-tool="audio">🎙️ Audio</div>
+        </div>
+        <p class="hint">
+          - 이미지 / 파일 / 필기 / 음성 모두 Firebase에 저장됨<br>
+          - 링크 / 유튜브 / 파일은 내부 클릭 가능<br>
+          - 일부 사이트는 iframe 보안정책 때문에 내부 표시가 안 될 수 있음
+        </p>
+      </section>
+
+      <section class="panel">
+        <h3>Selected</h3>
+
+        <div class="row">
+          <label for="fontStyle">Font</label>
+          <select id="fontStyle">
+            <option value="Arial">Arial</option>
+            <option value="Verdana">Verdana</option>
+            <option value="Courier New">Courier New</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <label for="fontSize">Size</label>
+          <input id="fontSize" type="number" min="10" max="36" value="16" />
+        </div>
+
+        <div class="row">
+          <label for="backgroundColor">BG</label>
+          <input id="backgroundColor" type="color" value="#ffff00" />
+        </div>
+
+        <div class="row">
+          <button id="pinBtn" class="btn btn-dark" type="button">Pin/Unpin</button>
+          <button id="deleteBtn" class="btn btn-danger" type="button">Delete</button>
+        </div>
+
+        <div class="hint">
+          - 폰트 설정은 텍스트 노트에만 적용<br>
+          - 링크 / 유튜브 / 파일은 상단 바를 잡고 이동
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3>Search Results</h3>
+        <div id="searchResults" class="search-results">검색 버튼을 누르면 결과가 여기에 뜸</div>
+      </section>
+    </aside>
+
+    <main class="canvas-wrap">
+      <div id="workspace" class="workspace" aria-label="note board workspace"></div>
+    </main>
+  </div>
+
+  <div class="context-menu" id="contextMenu">
+    <ul>
+      <li data-action="copy">Copy</li>
+      <li data-action="pin">Pin</li>
+      <li data-action="unpin">Unpin</li>
+      <li data-action="bringToFront">Bring to Front</li>
+      <li data-action="sendToBack">Send to Back</li>
+      <li data-action="delete">Delete</li>
+    </ul>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
