@@ -228,7 +228,60 @@ function getFilePreviewType(mime = "", fileName = "") {
 
 function buildPdfViewerUrl(downloadURL = "") {
   if (!downloadURL) return "";
-  return downloadURL;
+  if (String(downloadURL).startsWith("blob:")) return downloadURL;
+  return `https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(downloadURL)}`;
+}
+
+
+function getVisibleWorkspacePoint() {
+  const wrap = canvasWrap || workspace?.parentElement;
+  const scrollLeft = wrap?.scrollLeft || 0;
+  const scrollTop = wrap?.scrollTop || 0;
+  const visibleWidth = wrap?.clientWidth || 0;
+  const visibleHeight = wrap?.clientHeight || 0;
+
+  return {
+    x: Math.max(24, Math.round(scrollLeft + visibleWidth / 2 - 180)),
+    y: Math.max(24, Math.round(scrollTop + visibleHeight / 2 - 120))
+  };
+}
+
+function stopControlEvent(e) {
+  e?.stopPropagation?.();
+}
+
+function bindTapPress(el, handler, options = {}) {
+  if (!el || typeof handler !== "function") return;
+
+  const {
+    preventDefault = false,
+    stopPropagation = true
+  } = options;
+
+  let skipClickUntil = 0;
+
+  const run = (e) => {
+    if (stopPropagation) e?.stopPropagation?.();
+    if (preventDefault && e?.cancelable) e.preventDefault();
+    handler(e);
+  };
+
+  el.style.touchAction = el.style.touchAction || "manipulation";
+
+  el.addEventListener("pointerup", (e) => {
+    skipClickUntil = Date.now() + 500;
+    run(e);
+  });
+
+  el.addEventListener("click", (e) => {
+    if (Date.now() < skipClickUntil) return;
+    run(e);
+  });
+
+  el.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    run(e);
+  });
 }
 
 function setUploadingState(el, on, text = "") {
@@ -357,7 +410,7 @@ function uploadToCloudinary(fileOrBlob, fileName = "file", onProgress) {
     form.append("public_id", `${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${fileName.replace(/[^\w.-]/g, "_")}`);
 
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/raw/upload`);
+    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`);
 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && typeof onProgress === "function") {
@@ -537,11 +590,10 @@ function createYoutube(src, x, y) {
   `;
 
   const openBtn = el.querySelector(".yt-open-btn");
-  openBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
+  bindTapPress(openBtn, () => {
     window.open(src, "_blank", "noopener,noreferrer");
   });
-  openBtn?.addEventListener("mousedown", (e) => e.stopPropagation());
+  openBtn?.addEventListener("mousedown", stopControlEvent);
 
   el.addEventListener("click", () => selectElement(el));
   return el;
@@ -737,8 +789,7 @@ function createFileCard(data, x, y) {
   `;
 
   const openBtn = el.querySelector(".file-open-btn");
-  openBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
+  bindTapPress(openBtn, () => {
     const url = el.dataset.downloadUrl || downloadURL;
     if (!url) {
       alert("파일 URL이 없습니다.");
@@ -746,11 +797,12 @@ function createFileCard(data, x, y) {
     }
     safeOpen(url);
   });
-  openBtn?.addEventListener("mousedown", (e) => e.stopPropagation());
+  openBtn?.addEventListener("mousedown", stopControlEvent);
 
   const downloadLink = el.querySelector(".file-download-link");
-  downloadLink?.addEventListener("mousedown", (e) => e.stopPropagation());
-  downloadLink?.addEventListener("click", (e) => e.stopPropagation());
+  downloadLink?.addEventListener("mousedown", stopControlEvent);
+  downloadLink?.addEventListener("click", stopControlEvent);
+  downloadLink?.addEventListener("pointerdown", stopControlEvent);
 
   el.addEventListener("click", () => selectElement(el));
 
@@ -906,8 +958,7 @@ function setupInkCanvas(el, initialDownloadURL = "") {
     scheduleSave();
   });
 
-  el.querySelector('[data-ink-action="clear"]')?.addEventListener("click", async (e) => {
-    e.stopPropagation();
+  bindTapPress(el.querySelector('[data-ink-action="clear"]'), async () => {
     const rect = canvas.getBoundingClientRect();
     ctx.clearRect(0, 0, rect.width, rect.height);
 
@@ -919,8 +970,7 @@ function setupInkCanvas(el, initialDownloadURL = "") {
     await upsertItem(el);
   });
 
-  el.querySelector('[data-ink-action="download"]')?.addEventListener("click", (e) => {
-    e.stopPropagation();
+  bindTapPress(el.querySelector('[data-ink-action="download"]'), () => {
     const png = canvas.toDataURL("image/png");
     const a = document.createElement("a");
     a.href = png;
@@ -1224,11 +1274,11 @@ function setupAudioBox(el, initial = {}) {
     }
   }
 
-  btnStart?.addEventListener("click", (e) => { e.stopPropagation(); start(); });
-  btnStop?.addEventListener("click", (e) => { e.stopPropagation(); stop(); });
-  btnClear?.addEventListener("click", (e) => { e.stopPropagation(); clear(); });
-  btnDownloadText?.addEventListener("click", (e) => { e.stopPropagation(); downloadText(); });
-  btnDownloadAudio?.addEventListener("click", (e) => { e.stopPropagation(); downloadAudio(); });
+  bindTapPress(btnStart, () => start());
+  bindTapPress(btnStop, () => stop());
+  bindTapPress(btnClear, () => clear());
+  bindTapPress(btnDownloadText, () => downloadText());
+  bindTapPress(btnDownloadAudio, () => downloadAudio());
 
   el._getAudioTranscript = () => (subtitleEl?.textContent || "");
   el._setAudioTranscript = (t) => {
@@ -1466,27 +1516,18 @@ async function removeItem(el) {
 }
 
 /* =========================
-   Tools drag/drop
+   Tools drag/drop + click/tap
 ========================= */
-document.querySelectorAll(".tool").forEach((t) => {
-  t.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", t.dataset.tool));
-});
+async function ensureBoardReady() {
+  if (currentBoardName) return true;
+  const n = prompt("보드 닉네임을 입력해줘:");
+  if (!n) return false;
+  setBoardName(n);
+  return true;
+}
 
-workspace.addEventListener("dragover", (e) => e.preventDefault());
-
-workspace.addEventListener("drop", async (e) => {
-  e.preventDefault();
-
-  if (!currentBoardName) {
-    const n = prompt("보드 닉네임을 입력해줘:");
-    if (!n) return;
-    setBoardName(n);
-  }
-
-  const type = e.dataTransfer.getData("text/plain");
-  const rect = workspace.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
+async function createItemFromTool(type, x, y) {
+  if (!(await ensureBoardReady())) return;
 
   let el = null;
 
@@ -1649,7 +1690,6 @@ workspace.addEventListener("drop", async (e) => {
       el.dataset.size = String(uploaded.bytes || file.size || 0);
       el.dataset.resourceType = uploaded.resourceType || "raw";
 
-      const openBtn = el.querySelector(".file-open-btn");
       const downloadLink = el.querySelector(".file-download-link");
       const title = el.querySelector(".file-title");
       const nameText = el.querySelector(".file-name-text");
@@ -1661,13 +1701,6 @@ workspace.addEventListener("drop", async (e) => {
       if (nameText) nameText.textContent = file.name || "file";
       if (mimeText) mimeText.textContent = file.type || "application/octet-stream";
       if (sizeText) sizeText.textContent = formatBytes(uploaded.bytes || file.size || 0);
-
-      if (openBtn) {
-        openBtn.onclick = (ev) => {
-          ev.stopPropagation();
-          safeOpen(finalUrl);
-        };
-      }
 
       if (downloadLink) {
         downloadLink.href = finalUrl;
@@ -1710,6 +1743,28 @@ workspace.addEventListener("drop", async (e) => {
     await upsertItem(el);
     return;
   }
+}
+
+document.querySelectorAll(".tool").forEach((t) => {
+  t.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", t.dataset.tool));
+  t.tabIndex = 0;
+  bindTapPress(t, async () => {
+    const { x, y } = getVisibleWorkspacePoint();
+    await createItemFromTool(t.dataset.tool, x, y);
+  }, { preventDefault: true });
+});
+
+workspace.addEventListener("dragover", (e) => e.preventDefault());
+
+workspace.addEventListener("drop", async (e) => {
+  e.preventDefault();
+
+  const type = e.dataTransfer.getData("text/plain");
+  const rect = workspace.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  await createItemFromTool(type, x, y);
 });
 
 /* =========================
@@ -1737,13 +1792,13 @@ backgroundColor.addEventListener("change", async () => {
   await upsertItem(currentElement);
 });
 
-pinBtn.addEventListener("click", async () => {
+bindTapPress(pinBtn, async () => {
   if (!currentElement) return;
   currentElement.dataset.pinned = currentElement.dataset.pinned === "true" ? "false" : "true";
   await upsertItem(currentElement);
 });
 
-deleteBtn.addEventListener("click", async () => {
+bindTapPress(deleteBtn, async () => {
   if (!currentElement) return;
   await removeItem(currentElement);
   currentElement.remove();
@@ -1807,24 +1862,20 @@ function bindLinkElement(el) {
     showFallback();
   });
 
-  btn?.addEventListener("click", async (e) => {
-    e.stopPropagation();
+  bindTapPress(btn, async () => {
     await updateFrame();
   });
 
-  newTabBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
+  bindTapPress(newTabBtn, () => {
     const url = normalizeEmbedUrl(input?.value || "");
     if (url) safeOpen(url);
   });
 
-  retryBtn?.addEventListener("click", async (e) => {
-    e.stopPropagation();
+  bindTapPress(retryBtn, async () => {
     await updateFrame();
   });
 
-  fallbackNewTabBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
+  bindTapPress(fallbackNewTabBtn, () => {
     const url = normalizeEmbedUrl(input?.value || "");
     if (url) safeOpen(url);
   });
@@ -2272,14 +2323,14 @@ function subscribeBoard(boardName) {
 /* =========================
    Top controls
 ========================= */
-loadBoardBtn.addEventListener("click", () => {
+bindTapPress(loadBoardBtn, () => {
   const name = getBoardName();
   if (!name) return alert("보드 닉네임 입력");
   setBoardName(name);
   subscribeBoard(name);
 });
 
-newBoardBtn.addEventListener("click", async () => {
+bindTapPress(newBoardBtn, async () => {
   const nameRaw = prompt("새 보드 닉네임?");
   if (!nameRaw) return;
   const name = normalizeBoardName(nameRaw);
@@ -2288,7 +2339,7 @@ newBoardBtn.addEventListener("click", async () => {
   subscribeBoard(name);
 });
 
-searchBtn.addEventListener("click", async () => {
+bindTapPress(searchBtn, async () => {
   const keyword = normalizeBoardName((boardNameInput?.value || "").trim());
   if (!keyword) return;
 
